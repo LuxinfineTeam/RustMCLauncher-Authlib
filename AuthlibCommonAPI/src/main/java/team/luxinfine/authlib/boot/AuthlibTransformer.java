@@ -11,39 +11,26 @@ import java.net.JarURLConnection;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.CodeSource;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.ProtectionDomain;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Properties;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.logging.Logger;
 
 @Environment(TargetSide.SERVER)
 final class AuthlibTransformer implements ClassFileTransformer {
-    private static final Logger LOGGER = Logger.getLogger("AuthLib");
-    private static final String PREFIX = "com/mojang/authlib/";
-    private static final String INDEX = "META-INF/rustlauncher/authlib-patches.properties";
-    private final Map<String, Patch> patches = new HashMap<>();
+    private final Map<String, byte[]> patches = new HashMap<>();
     private final Path agentPath;
 
     AuthlibTransformer(JarFile agent) throws IOException {
         agentPath = Paths.get(agent.getName()).toAbsolutePath().normalize();
-        Properties index = new Properties();
-        JarEntry indexEntry = agent.getJarEntry(INDEX);
-        if (indexEntry == null) throw new IOException("Missing Authlib patch index in " + agent.getName());
-        try (InputStream input = agent.getInputStream(indexEntry)) {
-            index.load(input);
-        }
-        for (String name : index.stringPropertyNames()) {
-            patches.put(name, new Patch(index.getProperty(name), readClass(agent, name + ".class")));
+        String patchedClasses = agent.getManifest().getMainAttributes().getValue("Authlib-Patched-Classes");
+        if (patchedClasses == null || patchedClasses.isEmpty()) return;
+        for (String path : patchedClasses.split(" ")) {
+            patches.put(path.substring(0, path.length() - ".class".length()), readClass(agent, path));
         }
     }
 
@@ -53,31 +40,10 @@ final class AuthlibTransformer implements ClassFileTransformer {
 
     @Override
     public byte[] transform(ClassLoader loader, String name, Class<?> redefining, ProtectionDomain domain, byte[] bytes) {
-        //Если класс не из authlib либо мы его НЕ патчили - грузим оригинальные байты
-        if (name == null || !name.startsWith(PREFIX)) return null;
-        Patch patch = patches.get(name);
-        if (patch == null || Arrays.equals(bytes, patch.bytes)) return null;
-
-        //Если класс загрузился строго из НАШЕГО authlib-jar - то спокойно разрешаем оригинальные байты
-        Path sourcePath = codeSourcePath(domain);
-        if (agentPath.equals(sourcePath)) return null;
-
-        //Здесь уже начинается загрузка патченного нами класса authlib
-        //Если хеш байтов совпадает с оригинальным майнкрафт классом - значит всё безопасно, подменяем класс на наш патч
-        if (patch.originalHash.equals(sha256(bytes))) return patch.bytes.clone();
-
-        // Упаковщик или ремаппер могут записать Authlib заново. Сравнение с
-        // файлом показывает, менялся ли этот байткод после чтения из JAR.
-        byte[] source = readCodeSource(sourcePath, name + ".class");
-        if (Arrays.equals(source, patch.bytes)) return null;
-        if (Arrays.equals(bytes, source)) return patch.bytes.clone();
-
-        //Этот случай произойдет, если класс, который мы запатчили, был кем-то изменён в рантайме и загружен не из нашего Jar
-        //В этом случае невозможно гарантировать, что всё пройдет корректно - вызываем краш
-        LOGGER.severe("Rejecting Authlib class " + name + ": bytecode differs from the original and its code source (" + sourcePath + ")");
-        // JVM игнорирует исключение из transform и может принять пустой массив
-        // за отсутствие подстановки. Один невалидный байт вызывает ClassFormatError.
-        return new byte[]{0};
+        byte[] patch = patches.get(name);
+        //Если класс мы НЕ патчили или байткод файла загружен из нашего Authlib.jar - грузим ориг байткод
+        //В остальных случаях подменяем на наш код патча
+        return patch == null || agentPath.equals(codeSourcePath(domain)) ? null : patch.clone();
     }
 
     private static Path codeSourcePath(ProtectionDomain domain) {
@@ -98,18 +64,6 @@ final class AuthlibTransformer implements ClassFileTransformer {
         }
     }
 
-    private static byte[] readCodeSource(Path path, String entry) {
-        if (path == null) return null;
-        try {
-            if (Files.isDirectory(path)) return Files.readAllBytes(path.resolve(entry));
-            try (JarFile jar = new JarFile(path.toFile())) {
-                return readClass(jar, entry);
-            }
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
     private static byte[] readClass(JarFile jar, String path) throws IOException {
         JarEntry entry = jar.getJarEntry(path);
         if (entry == null) throw new IOException("Missing class " + path + " in " + jar.getName());
@@ -124,27 +78,4 @@ final class AuthlibTransformer implements ClassFileTransformer {
         }
     }
 
-    private static String sha256(byte[] bytes) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
-            StringBuilder hash = new StringBuilder(digest.length * 2);
-            for (byte value : digest) {
-                hash.append(Character.forDigit((value & 0xf0) >>> 4, 16));
-                hash.append(Character.forDigit(value & 0x0f, 16));
-            }
-            return hash.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    private static final class Patch {
-        private final String originalHash;
-        private final byte[] bytes;
-
-        private Patch(String originalHash, byte[] bytes) {
-            this.originalHash = originalHash;
-            this.bytes = bytes;
-        }
-    }
 }

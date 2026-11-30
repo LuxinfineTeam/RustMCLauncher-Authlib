@@ -26,40 +26,17 @@ subprojects {
 
     if (name.startsWith('Authlib-')) {
         plugins.withId('java') {
-            def original = configurations.matching { it.name == 'originalAuthlib' }
-            def indexDir = layout.buildDirectory.dir('generated/authlib-patch-index')
-            def patchIndex = tasks.register('authlibPatchIndex') {
-                dependsOn tasks.named('compileJava')
-                inputs.files(sourceSets.main.output.classesDirs)
-                inputs.files(original)
-                outputs.dir(indexDir)
-                doLast {
-                    def index = indexDir.get().file('META-INF/rustlauncher/authlib-patches.properties').asFile
-                    index.parentFile.mkdirs()
-                    def classes = []
-                    sourceSets.main.output.classesDirs.asFileTree.matching {
-                        include 'com/mojang/authlib/**/*.class'
-                    }.visit { if (!it.directory) classes.add(it.path) }
-                    def rows = []
-                    if (!original.isEmpty()) {
-                        new java.util.zip.ZipFile(original.iterator().next().singleFile).withCloseable { jar ->
-                            classes.sort().each { path ->
-                                def entry = jar.getEntry(path)
-                                if (entry == null) {
-                                    throw new GradleException("No original Authlib class for ${path}. Put new support classes in AuthlibCommonAPI.")
-                                }
-                                def digest = java.security.MessageDigest.getInstance('SHA-256')
-                                def hash = jar.getInputStream(entry).withCloseable { digest.digest(it.bytes).encodeHex().toString() }
-                                rows.add(path.substring(0, path.length() - 6) + '=' + hash)
-                            }
-                        }
-                    }
-                    index.setText(rows.join('\n') + '\n', 'UTF-8')
-                }
+            def patchedClasses = sourceSets.main.output.classesDirs.asFileTree.matching {
+                include 'com/mojang/authlib/**/*.class'
             }
             tasks.named('jar') {
-                dependsOn patchIndex
-                from(indexDir)
+                doFirst {
+                    def paths = []
+                    patchedClasses.visit { if (!it.directory) paths.add(it.path) }
+                    if (!paths.isEmpty()) {
+                        manifest.attributes('_SERVERSIDEAuthlib-Patched-Classes': paths.sort().join(' '))
+                    }
+                }
             }
         }
     }
