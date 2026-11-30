@@ -3,7 +3,6 @@ package team.luxinfine.authlib;
 import team.luxinfine.mcsplitter.api.Environment;
 import team.luxinfine.mcsplitter.api.Invoke;
 import team.luxinfine.mcsplitter.api.TargetSide;
-import team.luxinfine.rslauncher.client.NativeAPI;
 import team.luxinfine.rslauncher.server.ServerAPI;
 
 import javax.annotation.Nonnull;
@@ -30,7 +29,7 @@ public final class CommonAPI {
      * Запрос начала входа на сервер
      */
     public static void joinMCServer(@Nonnull String serverID) throws Exception {
-        Invoke.invokeClient(() -> NativeAPI.joinMCServer(serverID));
+        Invoke.invokeClient(() -> ClientNativeAPI.joinMCServer(serverID));
     }
 
     /**
@@ -51,7 +50,7 @@ public final class CommonAPI {
                 () -> ServerAPI.lookupProfiles(users, by_uuid),
                 () -> {
                     try {
-                        Map<String, Map<String, Object>> raw = NativeAPI.lookupProfiles(users, by_uuid);
+                        Map<String, Map<String, Object>> raw = ClientNativeAPI.lookupProfiles(users, by_uuid);
                         if (raw.isEmpty())
                             return Collections.emptyMap();
                         Map<String, GameProfile> result = new HashMap<>(raw.size());

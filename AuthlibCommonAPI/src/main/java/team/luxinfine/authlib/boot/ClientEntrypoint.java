@@ -19,9 +19,8 @@ import java.util.logging.*;
  * <BR><BR>
  * Нативный API лаунчера ({@code team.luxinfine.rslauncher.client.NativeAPI}) живёт в
  * bootstrap-загрузчике: лаунчер сам определяет его (JNI {@code DefineClass}) и
- * регистрирует нативы ДО вызова этого класса. Пакет {@code team.luxinfine.rslauncher}
- * не объявлен ни одним модулем игрового слоя, поэтому игровые загрузчики всегда
- * делегируют его родителю — никакой подмены classpath не требуется.
+ * регистрирует нативы ДО вызова этого класса. Authlib разрешает этот класс
+ * напрямую через bootstrap, независимо от делегирования загрузчика игры.
  */
 @Environment(TargetSide.CLIENT)
 public final class ClientEntrypoint {
