@@ -49,6 +49,10 @@ def authlibCommonApiConfig = configurations.create('authlibCommonApi') {
     transitive = false
 }
 
+sourceSets {
+    agentTest
+}
+
 dependencies {
     compileOnly "com.mojang:authlib:$authlibVersion"
     originalAuthlib "com.mojang:authlib:$authlibVersion"
@@ -65,6 +69,7 @@ dependencies {
     compileOnly 'com.github.LuxinfineTeam:JarSplitterGradle:api-1.7.10-SNAPSHOT'
     compileOnly 'team.luxinfine:AuthlibCommonAPI:1.0.0'
     add('authlibCommonApi', 'team.luxinfine:AuthlibCommonAPI:1.0.0')
+    agentTestImplementation rootProject.ext.authlibAgentAsm
 }
 
 jar {
@@ -76,4 +81,19 @@ jar {
     from { zipTree(authlibCommonApiConfig.singleFile) }
     exclude '/yggdrasil_session_pubkey.der'
     
+}
+
+tasks.register('verifyAuthlibAgent', JavaExec) {
+    group = 'verification'
+    description = 'Verifies Authlib replacements and loader transformations in a new JVM'
+    dependsOn 'buildAll', 'agentTestClasses'
+    classpath = sourceSets.agentTest.runtimeClasspath
+    mainClass = 'team.luxinfine.authlib.test.AgentIntegration'
+    systemProperty 'LFLauncher.Server.ApiUrl', 'http://127.0.0.1:1/api'
+    systemProperty 'LFLauncher.Server.AccessToken', 'local-test'
+    doFirst {
+        def agent = layout.buildDirectory.file("libs/authlib-${authlibVersion}-server.jar").get().asFile
+        jvmArgs "-javaagent:${agent}"
+        args authlibOriginalConfig.singleFile.absolutePath, agent.absolutePath
+    }
 }

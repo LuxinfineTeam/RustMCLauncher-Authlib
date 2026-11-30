@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 
 public class MinecraftServicesDiscoveryService extends HttpDiscoveryService {
 
-    private MinecraftServicesDiscoveryService(
+    protected MinecraftServicesDiscoveryService(
             final Proxy proxy,
             final boolean servicesKeySetEnabled,
             final Supplier<DiscoveryResponse> discoverySupplier
@@ -45,7 +45,7 @@ public class MinecraftServicesDiscoveryService extends HttpDiscoveryService {
         );
     }
 
-    private static Supplier<DiscoveryResponse> createDiscoverySupplier(final Proxy proxy, final Environment environment) {
+    protected static Supplier<DiscoveryResponse> createDiscoverySupplier(final Proxy proxy, final Environment environment) {
         return DiscoveryResponse::offline;
     }
 
@@ -53,7 +53,7 @@ public class MinecraftServicesDiscoveryService extends HttpDiscoveryService {
         return new MinecraftServicesDiscoveryService(proxy, false, DiscoveryResponse::offline);
     }
 
-    private static Environment determineEnvironment() {
+    protected static Environment determineEnvironment() {
         return EnvironmentParser
                 .getEnvironmentFromProperties()
                 .orElse(MinecraftServicesEnvironment.PROD.getEnvironment());

@@ -3,15 +3,12 @@ package team.luxinfine.authlib.boot;
 import team.luxinfine.mcsplitter.api.Environment;
 import team.luxinfine.mcsplitter.api.TargetSide;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.ProtectionDomain;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.text.SimpleDateFormat;
@@ -28,26 +25,28 @@ public final class ServerEntrypoint {
 
     private static final String PROP_LOG_LEVEL = "LFLauncher.LogLevel";
 
-    //Пакеты authlib, во всех класслоудерах будут загружаться строго из нашего authlib
-    private static final String[] AUTHLIB_PACKAGES = {
-            "com/mojang/authlib/",
-            "team/luxinfine/rslauncher/server/",
-            "team/luxinfine/authlib/"
-    };
-
     //Точка входа для -javaagent
     //Пример запуска сервера: java -javaagent:authlib-xxx-server.jar -jar servercore.jar
     public static void premain(String agentArgs, Instrumentation instrumentation) {
         configureLogging();
         try {
             File agentFile = new File(ServerEntrypoint.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            JarFile agentJar = new JarFile(agentFile);
-            injectAuthlibImplToBootClasspath(instrumentation, agentJar);
-            instrumentation.addTransformer(new AuthlibTransformer(agentJar));
+            boolean hasUrlHooks;
+            try (JarFile agentJar = new JarFile(agentFile)) {
+                injectAuthlibImplToBootClasspath(instrumentation, agentJar);
+                AuthlibTransformer transformer = new AuthlibTransformer(agentJar);
+                if (transformer.hasPatches()) {
+                    instrumentation.addTransformer(transformer);
+                }
+                hasUrlHooks = agentJar.getJarEntry("team/luxinfine/authlib/redirect/JavaURLHooks.class") != null;
+            }
 
             //Чтобы API загрузилось через boot загрузчик, используем рефлексию
             Class<?> commonApi = Class.forName("team.luxinfine.authlib.CommonAPI", true, null);
             commonApi.getMethod("init").invoke(null);
+            if (hasUrlHooks) {
+                Class.forName("team.luxinfine.authlib.redirect.JavaURLHooks", true, null).getMethod("init").invoke(null);
+            }
 
             LOGGER.info("Authlib Java agent success loaded from " + agentFile);
         } catch (InvocationTargetException e) {
@@ -120,7 +119,7 @@ public final class ServerEntrypoint {
     }
 
     //Создаем мини-jar, в котором будут ТОЛЬКО НАШИ классы для authlib
-    //Этот jar будет подключен в boot загрузчик, который доступен и приоритетен для ВСЕХ класслоудеров независимо от реализации.
+    //Bootstrap обеспечивает одну копию support-классов для загрузчиков, которые к нему делегируют.
     //Полностью подключить туда authlib нельзя, com.mojang.* классы должны оказаться в правильном загрузчике ядра для избежания
     //проблем с подгрузкой классов-зависимостей самой authlib (gson / апач и т.п.)
     private static void injectAuthlibImplToBootClasspath(Instrumentation instrumentation, JarFile agentJar) throws Exception {
@@ -158,51 +157,4 @@ public final class ServerEntrypoint {
         tempJar.toFile().deleteOnExit();
     }
 
-    private static final class AuthlibTransformer implements ClassFileTransformer {
-        private final JarFile agentJar;
-
-        private AuthlibTransformer(JarFile agentJar) {
-            this.agentJar = agentJar;
-        }
-
-        @Override
-        public byte[] transform(
-                ClassLoader loader, String className, Class<?> classBeingRedefined,
-                ProtectionDomain protectionDomain, byte[] bytecode
-        ) {
-            if (className == null) return null;
-            boolean isAuthlibClass = false;
-            for (String packagePrefix : AUTHLIB_PACKAGES) {
-                if (className.startsWith(packagePrefix)) {
-                    isAuthlibClass = true;
-                    break;
-                }
-            }
-            if (!isAuthlibClass) return null;
-
-            String resourceName = className + ".class";
-            try {
-                JarEntry entry = agentJar.getJarEntry(resourceName);
-                if (entry == null)
-                    return rejectUnbundledClass(className, "bundled class is missing");
-                try (InputStream stream = agentJar.getInputStream(entry)) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    int count;
-                    while ((count = stream.read(buffer)) != -1)
-                        bytes.write(buffer, 0, count);
-                    return bytes.toByteArray();
-                }
-            } catch (Exception e) {
-                return rejectUnbundledClass(className, "unable to read bundled class: " + e);
-            }
-        }
-
-        //Выброс исключения в transform игнорируется JVM и трактуется как "загрузи оригинальный байткод"
-        //Потому остается только вывести ошибку в лог и вернуть сломанный байткод (0 байт)
-        private static byte[] rejectUnbundledClass(String className, String reason) {
-            LOGGER.log(Level.SEVERE, "Refusing to load non-bundled Authlib class " + className + " (" + reason + ")", new RuntimeException("Stack trace"));
-            return new byte[0];
-        }
-    }
 }
