@@ -112,7 +112,7 @@ Authlib записывает SKIN, CAPE, ELYTRA параметры в форма
 ### Сервер
 
 * Серверный JAR запускается как Java agent: `java -javaagent:authlib-version-server.jar -jar server.jar`. JVM вызывает
-  `ServerEntrypoint.premain` до `main` ядра. Agent не запускает ядро сам.
+  `ServerEntrypoint.premain` до `main` ядра.
 * В `premain` собирается временный JAR с support-классами `team.luxinfine.authlib.*` (кроме `boot`) и
   `team.luxinfine.rslauncher.*`; он добавляется через `Instrumentation.appendToBootstrapClassLoaderSearch`.
   `CommonAPI` и `ServerAPI` доступны загрузчикам, которые делегируют поиск bootstrap-загрузчику.
@@ -125,8 +125,14 @@ Authlib записывает SKIN, CAPE, ELYTRA параметры в форма
   загрузчику до его трансформаций. Классы `com.mojang.authlib.*` определяет загрузчик игры, а общие
   вспомогательные классы доступны через bootstrap.
 
-Проверка подстановки и сохранения трансформаций из JAR агента:
+Чтобы подключить локальные JAR через общий родительский загрузчик, укажите `LFLauncher.ExtraPath` и запустите
+сервер через JAR Authlib:
 
 ```bash
-./gradlew :Authlib-1_5_24:verifyAuthlibAgent
+java -javaagent:authlib-7.0.61-server.jar -DLFLauncher.ExtraClassPath=JDA-api.jar -jar authlib-7.0.61-server.jar paper.jar --nogui
 ```
+
+Пути в `LFLauncher.ExtraClassPath` разделяются `:` на Linux и macOS, `;` на Windows.
+Относительные пути считаются от рабочего каталога. Authlib вызывает `Main-Class` из манифеста серверного JAR
+и передаёт ему аргументы после имени JAR. Дополнительные библиотеки доступны загрузчикам ядра и плагинов,
+которые делегируют поиск общему родителю.

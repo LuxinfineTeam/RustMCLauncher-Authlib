@@ -12,6 +12,7 @@ def authlibProjects = subprojects.findAll { it.name.startsWith('Authlib-') }
 //Префикс _SERVERSIDE будет удалён JarSplitter'ом
 //Он помечает, что эти ключи будут добавлены только в server билды
 ext.authlibManifestAttributes = [
+    '_SERVERSIDEMain-Class': 'team.luxinfine.authlib.boot.ServerEntrypoint',
     '_SERVERSIDEPremain-Class': 'team.luxinfine.authlib.boot.ServerEntrypoint',
     '_SERVERSIDECan-Retransform-Classes': 'false'
 ]

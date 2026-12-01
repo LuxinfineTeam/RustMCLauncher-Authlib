@@ -4,26 +4,92 @@ import team.luxinfine.mcsplitter.api.Environment;
 import team.luxinfine.mcsplitter.api.TargetSide;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.instrument.Instrumentation;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Enumeration;
+import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.logging.*;
 import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
+import java.util.logging.*;
+import java.util.regex.Pattern;
 
 @Environment(TargetSide.SERVER)
 public final class ServerEntrypoint {
     private static final Logger LOGGER = Logger.getLogger("AuthLib");
 
     private static final String PROP_LOG_LEVEL = "LFLauncher.LogLevel";
+    private static final String PROP_EXTRA_CLASS_PATH = "LFLauncher.ExtraClassPath";
+
+    public static void main(String[] args) throws Throwable {
+        if (args.length == 0) {
+            throw new IllegalArgumentException("Expected a server JAR path followed by server arguments");
+        }
+
+        File serverFile = new File(args[0]);
+        String mainClass;
+        try (JarFile serverJar = new JarFile(serverFile)) {
+            Manifest manifest = serverJar.getManifest();
+            mainClass = manifest == null ? null : manifest.getMainAttributes().getValue(Attributes.Name.MAIN_CLASS);
+            if (mainClass == null || mainClass.trim().isEmpty()) {
+                throw new IllegalArgumentException("Missing Main-Class in server JAR: " + serverFile);
+            }
+        }
+
+        // Начинаем с платформенного загрузчика, чтобы изолировать ядро от классов JAR агента.
+        ClassLoader parent = ClassLoader.getSystemClassLoader().getParent();
+        while (parent != null && parent.getParent() != null) {
+            parent = parent.getParent();
+        }
+        String extraPath = System.getProperty(PROP_EXTRA_CLASS_PATH);
+        if (extraPath != null && !extraPath.isEmpty()) {
+            parent = new URLClassLoader(extraJarUrls(extraPath), parent);
+        }
+
+        // Ядро может запустить сервер в другом потоке и сразу выйти из main.
+        URLClassLoader serverLoader = new URLClassLoader(new URL[] {serverFile.toURI().toURL()}, parent);
+        Thread thread = Thread.currentThread();
+        ClassLoader previousLoader = thread.getContextClassLoader();
+        thread.setContextClassLoader(serverLoader);
+        try {
+            Class<?> entrypoint = Class.forName(mainClass.trim(), false, serverLoader);
+            Method main = entrypoint.getMethod("main", String[].class);
+            main.invoke(null, (Object) Arrays.copyOfRange(args, 1, args.length));
+        } catch (InvocationTargetException e) {
+            throw e.getCause();
+        } finally {
+            thread.setContextClassLoader(previousLoader);
+        }
+    }
+
+    private static URL[] extraJarUrls(String extraPath) throws IOException {
+        String[] entries = extraPath.split(Pattern.quote(File.pathSeparator), -1);
+        URL[] urls = new URL[entries.length];
+        for (int i = 0; i < entries.length; i++) {
+            if (entries[i].isEmpty()) {
+                throw new IllegalArgumentException("Empty JAR path in -D" + PROP_EXTRA_CLASS_PATH);
+            }
+            try (JarFile jar = new JarFile(entries[i])) {
+                urls[i] = new File(jar.getName()).toURI().toURL();
+            } catch (IOException e) {
+                throw new IOException("Cannot open JAR from -D" + PROP_EXTRA_CLASS_PATH + ": " + entries[i], e);
+            }
+        }
+        return urls;
+    }
 
     //Точка входа для -javaagent
     //Пример запуска сервера: java -javaagent:authlib-xxx-server.jar -jar servercore.jar
