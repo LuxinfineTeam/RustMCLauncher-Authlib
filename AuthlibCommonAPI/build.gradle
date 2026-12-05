@@ -26,6 +26,16 @@ dependencies {
 
 jar {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    // Boot-класс NativeAPI не должен попадать ни в один authlib jar
-    exclude 'team/luxinfine/rslauncher/client/NativeAPI.class'
+    // Bootstrap-API определяет лаунчер, его классы не должны попадать в authlib.
+    exclude 'team/luxinfine/rslauncher/client/**'
+}
+
+// Только для compileOnly в модах: эти классы нельзя вкладывать в JAR мода.
+tasks.register('nativeApiJar', Jar) {
+    group = 'build'
+    description = 'Собирает compile-only SDK нативного API лаунчера для клиентских модов'
+    archiveFileName = 'RustMCLauncherNativeAPI.jar'
+    from(sourceSets.main.output)
+    include 'team/luxinfine/rslauncher/client/IAndroidAPI*.class'
+    include 'team/luxinfine/rslauncher/client/NativeAPI.class'
 }

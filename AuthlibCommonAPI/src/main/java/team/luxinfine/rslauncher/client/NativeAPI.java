@@ -13,6 +13,23 @@ import java.util.concurrent.TimeoutException;
  * @see team.luxinfine.authlib.CommonAPI
  */
 public final class NativeAPI {
+    private static IAndroidAPI androidAPI;
+    private static volatile boolean androidAPIInitialized;
+
+    private static native IAndroidAPI createAndroidAPI();
+
+    //Получает доступ к Android расширениям. На десктопе метод возвращает NULL
+    public static IAndroidAPI getAndroidAPI() {
+        if (!androidAPIInitialized) {
+            synchronized (NativeAPI.class) {
+                if (!androidAPIInitialized) {
+                    androidAPI = createAndroidAPI();
+                    androidAPIInitialized = true;
+                }
+            }
+        }
+        return androidAPI;
+    }
 
     //Блокирующий запрос начала подключения к майнкрафт серверу
     //serverID - сгенерированный ID входа игровым клиентом

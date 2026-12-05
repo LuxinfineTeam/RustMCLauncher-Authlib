@@ -43,11 +43,15 @@ subprojects {
     }
 }
 
-// Собираем client/server-версии всех патчей в одну папку builds/
+def commonApiProject = evaluationDependsOn(':AuthlibCommonAPI')
+def nativeApiJar = commonApiProject.tasks.named('nativeApiJar', Jar)
+
+// Собираем client/server-версии и SDK нативного API в одну папку builds/
 tasks.register('collectBuilds', Sync) {
     group = 'build'
-    description = 'Копирует собранные client/server JAR-ы всех версий в builds/'
+    description = 'Копирует client/server JAR-ы всех версий и SDK нативного API в builds/'
     into(buildsDirectory)
+    from(nativeApiJar.flatMap { it.archiveFile })
     dependsOn { authlibProjects.collect { it.tasks.named('buildAll') } }
     authlibProjects.each { authlibProject ->
         from(authlibProject.layout.buildDirectory.dir('libs')) {
@@ -59,7 +63,7 @@ tasks.register('collectBuilds', Sync) {
 
 tasks.register('buildAll') {
     group = 'build'
-    description = 'Собирает client/server JAR-ы всех проектов Authlib-*'
+    description = 'Собирает client/server JAR-ы всех версий и SDK нативного API'
     dependsOn tasks.named('collectBuilds')
 }
 
@@ -110,10 +114,10 @@ githubRelease {
     prerelease = false
     overwrite = true
     dryRun = providers.gradleProperty('dryRun').map { it.toBoolean() }.getOrElse(false)
-    releaseAssets = fileTree(buildsDirectory.asFile) { include '*.jar' }
 }
 
 tasks.named('githubRelease') {
+    releaseAssets.setFrom(fileTree(buildsDirectory.asFile) { include '*.jar' })
     group = 'publishing'
     description = 'Собирает все версии Authlib и публикует JAR-ы в GitHub Release'
     dependsOn tasks.named('buildAll')
