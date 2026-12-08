@@ -8,7 +8,17 @@ import java.util.concurrent.CompletableFuture;
  */
 public interface IAndroidAPI {
     enum Status {
-        GRANTED, DENIED, UNAVAILABLE, POSTED, FAILED, OPENED, VIBRATED
+        GRANTED, DENIED, UNAVAILABLE, POSTED, FAILED, OPENED, VIBRATED, REQUESTED
+    }
+
+    /** Набор клавиш зависит от установленной клавиатуры Android. */
+    enum KeyboardType {
+        /** Буквы, цифры и обычные знаки препинания. */
+        TEXT,
+        /** Цифры 0–9 без запроса знака или дробного разделителя. */
+        NUMBER,
+        /** Цифры 0–9, знак числа и десятичный разделитель. */
+        DECIMAL
     }
 
     enum Phase {
@@ -135,6 +145,18 @@ public interface IAndroidAPI {
      *  До этого запроса попытки записи будут выдавать ошибку
      */
     CompletableFuture<Status> requestMicrophone();
+
+    /**
+     * Запрашивает показ экранной клавиатуры. NUMBER просит цифровую раскладку,
+     * DECIMAL добавляет знак и десятичный разделитель. Это подсказка клавиатуре,
+     * а не ограничение ввода: мод сам проверяет содержимое поля.
+     * Ввод приходит в игру обычным способом, как с кнопки клавиатуры лаунчера.
+     * REQUESTED означает, что запрос передан Android, а не что клавиатура уже видна.
+     */
+    CompletableFuture<Status> showKeyboard(KeyboardType type);
+
+    /** Запрашивает скрытие экранной клавиатуры. REQUESTED не подтверждает её видимость. */
+    CompletableFuture<Status> hideKeyboard();
 
     /** Публикует локальное уведомление. */
     CompletableFuture<Status> postNotification(String title, String body);
