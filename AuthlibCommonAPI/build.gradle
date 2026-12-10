@@ -30,12 +30,22 @@ jar {
     exclude 'team/luxinfine/rslauncher/client/**'
 }
 
-// Только для compileOnly в модах: эти классы нельзя вкладывать в JAR мода.
+// Внутренние bootstrap-классы лаунчера, не API для модов.
 tasks.register('nativeApiJar', Jar) {
     group = 'build'
-    description = 'Собирает compile-only SDK нативного API лаунчера для клиентских модов'
+    description = 'Собирает внутреннее bootstrap API лаунчера'
     archiveFileName = 'RustMCLauncherNativeAPI.jar'
     from(sourceSets.main.output)
     include 'team/luxinfine/rslauncher/client/IAndroidAPI*.class'
     include 'team/luxinfine/rslauncher/client/NativeAPI.class'
+}
+
+// Нужен модам для компиляции; эти же публичные классы присутствуют в Authlib клиента.
+tasks.register('androidApiJar', Jar) {
+    group = 'build'
+    description = 'Собирает compile-only SDK Android API для модов'
+    archiveFileName = 'RustMCLauncherAndroidAPI.jar'
+    from(sourceSets.main.output)
+    include 'com/mojang/authlib/IAndroidAPI*.class'
+    include 'com/mojang/authlib/AndroidApiFacade.class'
 }

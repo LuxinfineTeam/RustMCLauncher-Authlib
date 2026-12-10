@@ -1,9 +1,10 @@
 package team.luxinfine.rslauncher.client;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /**
- * Android API для клиентских модов. Объекты Android SDK не передаются в JVM игры.
+ * Внутренний контракт лаунчера и Authlib. Моды используют com.mojang.authlib.IAndroidAPI.
  * Лаунчер определяет этот интерфейс и его типы в bootstrap-загрузчике.
  */
 public interface IAndroidAPI {
@@ -42,21 +43,6 @@ public interface IAndroidAPI {
         SensorType(int nativeId) {
             this.nativeId = nativeId;
         }
-    }
-
-    interface Subscription extends AutoCloseable {
-        @Override
-        void close();
-    }
-
-    @FunctionalInterface
-    interface TouchListener {
-        void onTouch(TouchEvent event);
-    }
-
-    @FunctionalInterface
-    interface SensorListener {
-        void onSensor(SensorEvent event);
     }
 
     final class TouchEvent {
@@ -107,29 +93,13 @@ public interface IAndroidAPI {
             this.values = values;
         }
 
-        public int valueCount() {
-            return values.length;
-        }
-
-        public float value(int index) {
-            return values[index];
-        }
-
         public float[] values() {
             return values.clone();
         }
     }
 
-    /**
-     * Подписывает на тачи с заданным приоритетом. При равном приоритете
-     * слушатели вызываются в порядке подписки.
-     */
-    Subscription addTouchListener(EventPriority priority, TouchListener listener);
-
-    /** Подписывает на тачи с приоритетом NORMAL. */
-    default Subscription addTouchListener(TouchListener listener) {
-        return addTouchListener(EventPriority.NORMAL, listener);
-    }
+    /** Подписка для Authlib: возвращает действие отписки. */
+    Runnable addTouchListener(String priority, Consumer<TouchEvent> listener);
 
     /** Проверяет, есть ли датчик этого типа на устройстве. */
     boolean isSensorAvailable(SensorType sensor);
@@ -139,7 +109,7 @@ public interface IAndroidAPI {
      *
      * @throws UnsupportedOperationException если датчик недоступен на устройстве
      */
-    Subscription addSensorListener(SensorType sensor, SensorListener listener);
+    Runnable addSensorListener(String sensor, Consumer<SensorEvent> listener);
 
     /** Запрашивает через системный диалог разрешение на запись звука.
      *  До этого запроса попытки записи будут выдавать ошибку
@@ -176,4 +146,13 @@ public interface IAndroidAPI {
      * @throws IllegalArgumentException если длительность вне диапазона 1–1000 мс
      */
     CompletableFuture<Status> vibrate(int durationMillis);
+
+    /** Дополнительная доставка событий на игровом потоке. */
+    void pollEvents();
+
+    /** Проверяет, включена ли консоль отладки для текущего профиля. */
+    boolean isDebugConsoleEnabled();
+
+    /** Показывает консоль отладки. Если профилем она не включена, выбрасывает UnsupportedOperationException. */
+    void showDebugConsole();
 }
