@@ -46,6 +46,6 @@ tasks.register('androidApiJar', Jar) {
     description = 'Собирает compile-only SDK Android API для модов'
     archiveFileName = 'RustMCLauncherAndroidAPI.jar'
     from(sourceSets.main.output)
-    include 'com/mojang/authlib/IAndroidAPI*.class'
+    include 'com/mojang/authlib/IAndroidAPI.class', 'com/mojang/authlib/IAndroidAPI$*.class'
     include 'com/mojang/authlib/AndroidApiFacade.class'
 }

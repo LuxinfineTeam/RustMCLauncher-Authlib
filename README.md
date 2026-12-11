@@ -24,7 +24,7 @@ cd Authlib-<версия> && ./gradlew build
 
 ## Общая сборка и релиз
 
-Сборка всех артефактов. Jar-ники будут в папке `builds/`
+Сборка релизных артефактов в `builds/`: client/server JAR-ы Authlib и публичный `RustMCLauncherAndroidAPI.jar` для `compileOnly` в модах. Внутренний bootstrap JAR для лаунчера собирается отдельно задачей `:AuthlibCommonAPI:nativeApiJar` и не входит в релиз.
 ```bash
 ./gradlew buildAll
 ```

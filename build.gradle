@@ -44,14 +44,14 @@ subprojects {
 }
 
 def commonApiProject = evaluationDependsOn(':AuthlibCommonAPI')
-def nativeApiJar = commonApiProject.tasks.named('nativeApiJar', Jar)
+def androidApiJar = commonApiProject.tasks.named('androidApiJar', Jar)
 
-// Собираем client/server-версии и SDK нативного API в одну папку builds/
+// Собираем client/server-версии и публичный Android SDK для модов в builds/.
 tasks.register('collectBuilds', Sync) {
     group = 'build'
-    description = 'Копирует client/server JAR-ы всех версий и SDK нативного API в builds/'
+    description = 'Копирует client/server JAR-ы и Android SDK в builds/'
     into(buildsDirectory)
-    from(nativeApiJar.flatMap { it.archiveFile })
+    from(androidApiJar.flatMap { it.archiveFile })
     dependsOn { authlibProjects.collect { it.tasks.named('buildAll') } }
     authlibProjects.each { authlibProject ->
         from(authlibProject.layout.buildDirectory.dir('libs')) {
@@ -63,7 +63,7 @@ tasks.register('collectBuilds', Sync) {
 
 tasks.register('buildAll') {
     group = 'build'
-    description = 'Собирает client/server JAR-ы всех версий и SDK нативного API'
+    description = 'Собирает client/server JAR-ы и Android SDK'
     dependsOn tasks.named('collectBuilds')
 }
 
@@ -117,7 +117,9 @@ githubRelease {
 }
 
 tasks.named('githubRelease') {
-    releaseAssets.setFrom(fileTree(buildsDirectory.asFile) { include '*.jar' })
+    releaseAssets.setFrom(fileTree(buildsDirectory.asFile) {
+        include '*-client.jar', '*-server.jar', 'RustMCLauncherAndroidAPI.jar'
+    })
     group = 'publishing'
     description = 'Собирает все версии Authlib и публикует JAR-ы в GitHub Release'
     dependsOn tasks.named('buildAll')
